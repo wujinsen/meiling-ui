@@ -1,4 +1,7 @@
 import { request } from '@/api/http'
+import { getToken } from '@/utils/authSession'
+import { API_SUCCESS_CODE } from '@/types/api'
+import type { MoliResult } from '@/types/api'
 import type {
   KbOpsDashboardVo,
   KbOpsEvalRun,
@@ -98,6 +101,16 @@ function mockDashboard(): KbOpsDashboardVo {
   }
 }
 
+/** 看板聚合：只用 native JSON.parse，不走 request() 雪花 ID 扫描（否则 Network 200 但页面永不回显） */
+export async function loadKbOpsDashboardVo(): Promise<KbOpsDashboardVo> {
+  const res = await peekKbOpsDashboardApi()
+  if (Number(res.code) !== API_SUCCESS_CODE || !res.data) {
+    throw new Error(res.msg || 'Dashboard load failed')
+  }
+  return res.data
+}
+
+/** @deprecated 看板页请用 loadKbOpsDashboardVo；此函数保留给其它调用方 */
 export async function getKbOpsDashboardApi(params?: { spaceId?: number | string; trendDays?: number }) {
   if (USE_MOCK) {
     await delay(280)
@@ -108,8 +121,29 @@ export async function getKbOpsDashboardApi(params?: { spaceId?: number | string;
       spaceId: params?.spaceId,
       trendDays: params?.trendDays,
     })}`,
-    { method: 'GET', timeoutMs: 12_000 },
+    { method: 'GET', timeoutMs: 60_000 },
   )
+}
+
+/** Native JSON.parse — D6 不走雪花 ID 引号扫描；失败时由 getKbOpsDashboardApi 兜底 */
+export async function peekKbOpsDashboardApi() {
+  if (USE_MOCK) {
+    await delay(80)
+    return ok<KbOpsDashboardVo>(mockDashboard())
+  }
+  const headers = new Headers()
+  const token = getToken()
+  if (token) headers.set('Authorization', token)
+  const base = import.meta.env.VITE_API_BASE_URL ?? ''
+  const res = await fetch(`${base}${KB_BASE}/ops/dashboard${buildQuery({ trendDays: 7 })}`, { headers })
+  const text = await res.text()
+  let json: MoliResult<KbOpsDashboardVo>
+  try {
+    json = JSON.parse(text) as MoliResult<KbOpsDashboardVo>
+  } catch {
+    throw new Error(`Dashboard 响应不是 JSON（HTTP ${res.status}）`)
+  }
+  return json
 }
 
 /** GET /kb/ops/eval-trend — 检索质量日趋势（点击策略后懒加载） */

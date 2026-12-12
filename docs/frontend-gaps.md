@@ -66,6 +66,7 @@
 | **KB-BROWSE-1** | **P0** | 浏览体裁/分类多选 facet | ✅ 已接入 | ✅ 2026-07-13 **P0-browse-v3** |
 | **KB-GOV-LLM** | **P1** | 治理页 LLM 关闭态 | ✅ `GovernFixPanel` 禁用态 | ✅ 2026-07-13 **REG-llm-off**（merge 探针） |
 | **KB-LLM-DB** | **P1** | 平台 LLM Key 入库 / 清 DB | UI 已有 | ✅ 2026-07-13 `encryptionReady=true` |
+| **KB-LLM-MODEL** | **P2** | 配置页 vs 问答页模型名 | ✅ 问答页叠加平台 GET；保存后 `kb-platform-llm-updated` | 需 **重启 knowledge-server**（`resolveEffective` 以 DB model 覆盖 yaml） |
 | **KB-LINT-SCAN** | **P2** | `GET /kb/lint/scan/status` | ✅ 8090 已部署；404 降级 | ✅ 2026-07-13 **P0-O9** · O5–O8 |
 
 ### 2.2 P3 增强（2026-07-13 · 前后端 ✅）
@@ -73,7 +74,7 @@
 | 任务 ID | 优先级 | 前端落点 | 说明 | 阻塞 |
 |---------|--------|----------|------|------|
 | **KB-LINT-1/2** | P3 | `kbLint.ts` · `KbLintIssuesPanel.vue` | ✅ 服务端分页信任；裸数组仅 mock/降级路径客户端 slice | ✅ 2026-07-13 |
-| **KBOPS-2** | P3 | `KnowledgeOpsDashboardView.vue` | ✅ 先 legacy 渲染 D1–D4，聚合接口稍后补 **D5/D6/D7**（避免 drift 扫描卡死转圈） | ✅ 2026-08-31 |
+| **KBOPS-2** | P3 | `KnowledgeOpsDashboardView.vue` | ✅ 进页先露卡片；D6 peek 等 dashboard；D7 后台自动检测 + 15s 倒计时 | ✅ 2026-09-02 |
 
 详见 [api/knowledge-ops-frontend.md](api/knowledge-ops-frontend.md) §8 · [product/knowledge-ops-prd.md](product/knowledge-ops-prd.md) · [api/p3-optional-backend-handoff.md](api/p3-optional-backend-handoff.md) §2–§3。
 

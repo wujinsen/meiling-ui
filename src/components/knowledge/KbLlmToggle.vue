@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Sparkles } from 'lucide-vue-next'
-import { getKbLlmConfigApi } from '@/api/knowledge'
+import { getKbLlmConfigApi, getKbPlatformLlmConfigApi } from '@/api/knowledge'
+import { assertAction } from '@/composables/useActionPermissions'
+import { PERM } from '@/constants/permissions'
 import { API_SUCCESS_CODE } from '@/types/api'
 import type { KbLlmConfig } from '@/types/knowledge'
+import { KB_PLATFORM_LLM_UPDATED_EVENT, coerceKbLlmEnabled } from '@/utils/kbPlatformLlm'
 
 const model = defineModel<boolean>({ default: false })
 
@@ -35,6 +38,9 @@ const statusClass = computed(() => {
 
 const modelHint = computed(() => {
   if (loading.value) return t('common.loading')
+  if (backend.value?.provider || backend.value?.model) {
+    return `${backend.value.provider || '—'} · ${backend.value.model || '—'}`
+  }
   if (backend.value?.available) return `${backend.value.provider} · ${backend.value.model}`
   return t('knowledge.ask.llm.backendUnavailable')
 })
@@ -42,10 +48,24 @@ const modelHint = computed(() => {
 async function loadBackend() {
   loading.value = true
   try {
-    const res = await getKbLlmConfigApi()
-    if (res.code === API_SUCCESS_CODE && res.data) {
-      backend.value = res.data
+    const askRes = await getKbLlmConfigApi()
+    let next: KbLlmConfig | null = askRes.code === API_SUCCESS_CODE && askRes.data ? askRes.data : null
+    if (assertAction(PERM.KB_PLATFORM_LLM)) {
+      const platRes = await getKbPlatformLlmConfigApi()
+      if (platRes.code === API_SUCCESS_CODE && platRes.data) {
+        next = {
+          available: next?.available ?? platRes.data.available,
+          configEnabled: platRes.data.enabled != null
+            ? coerceKbLlmEnabled(platRes.data.enabled)
+            : (next?.configEnabled ?? false),
+          apiKeyConfigured: platRes.data.apiKeyConfigured ?? next?.apiKeyConfigured ?? false,
+          provider: platRes.data.provider || next?.provider,
+          model: platRes.data.model || next?.model,
+          callLogEnabled: platRes.data.callLogEnabled ?? next?.callLogEnabled,
+        }
+      }
     }
+    if (next) backend.value = next
   } finally {
     loading.value = false
   }
@@ -68,7 +88,16 @@ function emitStatus() {
 
 watch([model, available, loading], emitStatus, { immediate: true })
 
-onMounted(() => loadBackend())
+onMounted(() => {
+  void loadBackend()
+  window.addEventListener(KB_PLATFORM_LLM_UPDATED_EVENT, loadBackend)
+})
+onActivated(() => {
+  void loadBackend()
+})
+onUnmounted(() => {
+  window.removeEventListener(KB_PLATFORM_LLM_UPDATED_EVENT, loadBackend)
+})
 </script>
 
 <template>

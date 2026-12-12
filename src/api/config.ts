@@ -24,3 +24,10 @@ export async function resetConfigApi(configKey: string) {
     method: 'DELETE',
   })
 }
+
+export async function testAlertEmailApi() {
+  return request<boolean>('/config/alert-email/test', {
+    method: 'POST',
+    timeoutMs: 25_000,
+  })
+}

@@ -211,9 +211,9 @@ export async function getKbWikiGovernOptionsApi() {
     return ok<KbWikiGovernOptions>({
       llmAvailable: true,
       provider: 'mock',
-      defaultModel: 'glm-4-flash',
+      defaultModel: 'GLM-5.3-Flash',
       models: [
-        { id: 'glm-4-flash', displayName: 'glm-4-flash' },
+        { id: 'GLM-5.3-Flash', displayName: 'GLM-5.3-Flash' },
         { id: 'deepseek-chat', displayName: 'deepseek-chat' },
       ],
       scriptFixableKinds: ['missing_dates', 'slug_mismatch', 'missing_source'],

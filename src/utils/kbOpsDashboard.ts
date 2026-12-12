@@ -2,6 +2,7 @@ import type {
   KbAccessibleSpace,
   KbLintIssue,
   KbOpsDashboardVo,
+  KbOpsDriftSpaceSample,
   KbOpsDriftSummary,
   KbOpsEvalSummary,
   KbOpsLintSummary,
@@ -242,6 +243,48 @@ export function applyKbOpsDashboardVo(
   }
 }
 
+/** 从 dashboard.data.llm 或误当成 data 根上的 llm 对象取出摘要 */
+export function pickLlmSummary(raw: unknown): KbOpsLlmSummary | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const row = raw as Record<string, unknown>
+  if (row.llm && typeof row.llm === 'object' && !Array.isArray(row.llm)) return normalizeLlmSummary(row.llm)
+  if (
+    row.totalCalls != null
+    || row.callLogEnabled != null
+    || row.callsByScene != null
+    || row.costTrend != null
+    || (row.provider != null && (row.enabled != null || row.available != null))
+  ) {
+    return normalizeLlmSummary(row)
+  }
+  if (row.data && typeof row.data === 'object') return pickLlmSummary(row.data)
+  return undefined
+}
+
+export function normalizeLlmSummary(raw: unknown): KbOpsLlmSummary {
+  const llm = (raw && typeof raw === 'object' ? raw : {}) as KbOpsLlmSummary
+  const callsByScene = llm.callsByScene
+  const scenes: Record<string, number> = {}
+  if (callsByScene && typeof callsByScene === 'object') {
+    for (const [k, v] of Object.entries(callsByScene)) {
+      const n = toNumberOrNull(v)
+      if (n != null) scenes[k] = n
+    }
+  }
+  return {
+    ...llm,
+    totalCalls: toNumberOrNull(llm.totalCalls) ?? 0,
+    successCalls: toNumberOrNull(llm.successCalls) ?? 0,
+    failCalls: toNumberOrNull(llm.failCalls) ?? 0,
+    successRate: toNumberOrNull(llm.successRate) ?? undefined,
+    failRate: toNumberOrNull(llm.failRate) ?? undefined,
+    cacheHitRate: toNumberOrNull(llm.cacheHitRate) ?? undefined,
+    estimatedCostUsd: toNumberOrNull(llm.estimatedCostUsd) ?? undefined,
+    estimatedCostSavedUsd: toNumberOrNull(llm.estimatedCostSavedUsd) ?? undefined,
+    callsByScene: Object.keys(scenes).length ? scenes : llm.callsByScene,
+  }
+}
+
 export function toNumberOrNull(value: unknown): number | null {
   if (value == null || value === '') return null
   const n = typeof value === 'number' ? value : Number(value)
@@ -279,19 +322,34 @@ export function hasRetrievalEvalData(summary?: KbOpsEvalSummary | null): boolean
   return Boolean(summary?.strategies?.some((row) => row.latestRunAt || row.hit3 != null))
 }
 
-/** 有调用日志字段时展示 D6；legacy / 缺表仅基础 LLM 配置时降级 */
+/** 后端 Boolean / 字符串 / 数字 统一解析（Jackson 长整型有时为字符串） */
+export function isCallLogEnabledFlag(value: unknown): boolean {
+  if (value === true || value === 1) return true
+  if (value === false || value === 0 || value == null) return false
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase()
+    if (v === 'true' || v === '1') return true
+    if (v === 'false' || v === '0') return false
+  }
+  return false
+}
+
+/** 有调用次数/成本字段就展示 D6；明确关闭且没有任何计数时才隐藏 */
 export function hasLlmCallLogMetrics(llm?: KbOpsLlmSummary | null): boolean {
   if (!llm) return false
-  if (llm.callLogEnabled === false) return false
-  if (llm.callLogEnabled === true) return true
-  return (
-    llm.totalCalls != null
-    || llm.successCalls != null
-    || llm.cacheHitRate != null
-    || llm.estimatedCostUsd != null
+  const total = toNumberOrNull(llm.totalCalls)
+  if (total != null && total > 0) return true
+  if (
+    toNumberOrNull(llm.successCalls) != null && toNumberOrNull(llm.successCalls)! > 0
+    || toNumberOrNull(llm.failCalls) != null && toNumberOrNull(llm.failCalls)! > 0
     || (llm.costTrend?.length ?? 0) > 0
     || (llm.callsByScene != null && Object.keys(llm.callsByScene).length > 0)
-  )
+    || toNumberOrNull(llm.estimatedCostUsd) != null && toNumberOrNull(llm.estimatedCostUsd)! > 0
+  ) {
+    return true
+  }
+  if (llm.callLogEnabled === false || String(llm.callLogEnabled) === 'false') return false
+  return isCallLogEnabledFlag(llm.callLogEnabled)
 }
 
 export function driftSpaceSamples(summary?: KbOpsDriftSummary | null, limit = 5) {
@@ -314,6 +372,51 @@ export function resolveDriftPageTotals(summary?: KbOpsDriftSummary | null): { wi
     }),
     { wiki: 0, db: 0 },
   )
+}
+
+/** dashboard 默认空对象 / includeDrift=false 的 null 不算已扫描 */
+export function isMeaningfulDriftSummary(d?: KbOpsDriftSummary | null): boolean {
+  if (!d) return false
+  if ((Number(d.spacesScanned) || 0) > 0) return true
+  if ((d.spaces?.length ?? 0) > 0) return true
+  if (d.checkedAt) return true
+  return (
+    (Number(d.wikiOnlyTotal) || 0)
+    + (Number(d.dbOnlyTotal) || 0)
+    + (Number(d.hashMismatchTotal) || 0)
+    + (Number(d.inSyncTotal) || 0)
+    + (Number(d.wikiPageTotal) || 0)
+    + (Number(d.dbKbPageTotal) || 0)
+  ) > 0
+}
+
+/** 从 GET /kb/sync/drift 的 MoliResult 或报告本体取出单空间报告 */
+export function pickDriftReport(raw: unknown): KbOpsDriftSpaceSample | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const row = raw as Record<string, unknown>
+  const looksLikeReport =
+    row.wikiPageCount != null
+    || row.dbKbPageCount != null
+    || row.wikiOnlyCount != null
+    || row.inSyncCount != null
+    || row.hashMismatchCount != null
+    || row.wikiDir != null
+    || row.spaceId != null
+    || row.spaceCode != null
+    || row.drifted != null
+  if (looksLikeReport) {
+    return {
+      ...(row as KbOpsDriftSpaceSample),
+      wikiPageCount: toNumberOrNull(row.wikiPageCount) ?? 0,
+      dbKbPageCount: toNumberOrNull(row.dbKbPageCount) ?? 0,
+      inSyncCount: toNumberOrNull(row.inSyncCount) ?? 0,
+      wikiOnlyCount: toNumberOrNull(row.wikiOnlyCount) ?? 0,
+      dbOnlyCount: toNumberOrNull(row.dbOnlyCount) ?? 0,
+      hashMismatchCount: toNumberOrNull(row.hashMismatchCount) ?? 0,
+    }
+  }
+  if (row.data != null) return pickDriftReport(row.data)
+  return undefined
 }
 
 export function driftScanFailureDetail(space: KbOpsDriftSpaceSample): string | null {
@@ -368,4 +471,33 @@ export function aggregateDriftReports(spaces: KbOpsDriftSpaceSample[]): KbOpsDri
     && (summary.dbKbPageTotal ?? 0) === 0,
   )
   return summary
+}
+
+/** D7：倒计时与硬超时。stop() 只取消定时器；超时回调与 stop 互斥。 */
+export function startDriftDeadline(opts: {
+  timeoutMs: number
+  onTick: (remainSec: number) => void
+  onTimeout: () => void
+}): () => void {
+  let stopped = false
+  const deadline = Date.now() + opts.timeoutMs
+  const emitTick = () => {
+    if (stopped) return
+    opts.onTick(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+  }
+  emitTick()
+  const intervalId = globalThis.setInterval(emitTick, 250)
+  const timeoutId = globalThis.setTimeout(() => {
+    if (stopped) return
+    stopped = true
+    globalThis.clearInterval(intervalId)
+    opts.onTick(0)
+    opts.onTimeout()
+  }, opts.timeoutMs)
+  return () => {
+    if (stopped) return
+    stopped = true
+    globalThis.clearInterval(intervalId)
+    globalThis.clearTimeout(timeoutId)
+  }
 }

@@ -433,7 +433,7 @@ getKbLintScanStatusApi(spaceId?)  // GET /kb/lint/scan/status
 | **D7 Wiki↔DB 漂移** | `driftSummary` 四格 + 最多 5 条空间采样；`unresolvedRelationCount` 链图谱 |
 
 **实现**：`src/api/knowledge/kbOps.ts` · `getKbOpsDashboardApi` · `applyKbOpsDashboardVo()`。  
-**加载策略**：先走 legacy 三请求渲染 D1–D4，避免 `driftSummary` 扫描把聚合接口拖死导致整页转圈；聚合接口稍后返回时再补 D5/D6/D7。超时/500/映射失败则停留在 legacy。  
+**加载策略**：概览 Tab 走 `loadKbOpsDashboardVo()`（native fetch）；legacy 三请求仅在聚合失败时补 D1–D4。检索质量 / 漂移分别在独立 Tab；**D7 不自动扫描**，用户点击「开始检测」后才请求 `GET /kb/sync/drift`。  
 **详稿**：[p3-optional-backend-handoff.md](p3-optional-backend-handoff.md) §3。
 
 菜单 SQL：`docs/sql/13_kb_ops_dashboard_menu.sql`；未执行时由 `knowledgeSupplementRoutes` 补侧栏。

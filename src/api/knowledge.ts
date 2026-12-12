@@ -909,7 +909,7 @@ export {
   updateKbLintIssueApi,
 } from './knowledge/kbLint'
 
-export { getKbOpsDashboardApi, getKbOpsEvalRunsApi, getKbOpsEvalTrendApi } from './knowledge/kbOps'
+export { getKbOpsDashboardApi, loadKbOpsDashboardVo, peekKbOpsDashboardApi, getKbOpsEvalRunsApi, getKbOpsEvalTrendApi } from './knowledge/kbOps'
 
 // ---------------------------------------------------------------------------
 // 3.2 问答历史与反馈
@@ -1252,26 +1252,111 @@ export async function getKbSyncLogsApi(params?: {
   })
 }
 
+function mockDriftReport(spaceId: number | string): KbOpsDriftSpaceSample {
+  return {
+    spaceId,
+    spaceCode: 'enterprise-kb',
+    wikiPageCount: 12,
+    dbKbPageCount: 12,
+    inSyncCount: 10,
+    wikiOnlyCount: 1,
+    dbOnlyCount: 0,
+    hashMismatchCount: 1,
+    drifted: true,
+  }
+}
+
 /** GET /kb/sync/drift — 单空间 wiki↔DB 漂移（Dashboard D7 回退） */
 export async function getKbSyncDriftApi(spaceId: number | string, sampleLimit = 5) {
   if (USE_MOCK) {
     await delay(120)
-    return ok<KbOpsDriftSpaceSample>({
-      spaceId,
-      spaceCode: 'enterprise-kb',
-      wikiPageCount: 12,
-      dbKbPageCount: 12,
-      inSyncCount: 10,
-      wikiOnlyCount: 1,
-      dbOnlyCount: 0,
-      hashMismatchCount: 1,
-      drifted: true,
-    })
+    return ok<KbOpsDriftSpaceSample>(mockDriftReport(spaceId))
   }
   return request<KbOpsDriftSpaceSample>(
     `${KB_BASE}/sync/drift${buildQuery({ spaceId, sampleLimit })}`,
-    { method: 'GET', timeoutMs: 20_000 },
+    { method: 'GET', timeoutMs: 60_000 },
   )
+}
+
+/** Dashboard D7 不能干等 knowledge-server 扫盘；超时后页面必须给出结论 */
+export const KB_DRIFT_PEEK_TIMEOUT_MS = 15_000
+
+export type KbSyncDriftPeek = {
+  httpStatus: number
+  text: string
+  json: MoliResult<KbOpsDriftSpaceSample> | null
+  timedOut: boolean
+}
+
+/** Native JSON.parse — D7 探测要看到原始 body；超时用 settled 锁，页面也可传入 AbortSignal 取消 */
+export async function peekKbSyncDriftApi(
+  spaceId: number | string,
+  sampleLimit = 5,
+  externalSignal?: AbortSignal,
+): Promise<KbSyncDriftPeek> {
+  if (USE_MOCK) {
+    await delay(80)
+    const json = ok<KbOpsDriftSpaceSample>(mockDriftReport(spaceId))
+    return { httpStatus: 200, text: JSON.stringify(json), json, timedOut: false }
+  }
+  if (externalSignal?.aborted) {
+    return { httpStatus: 0, text: '', json: null, timedOut: true }
+  }
+  const headers = new Headers()
+  const token = getToken()
+  if (token) headers.set('Authorization', token)
+  const base = import.meta.env.VITE_API_BASE_URL ?? ''
+  const controller = new AbortController()
+
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value: KbSyncDriftPeek) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
+      resolve(value)
+    }
+    const onExternalAbort = () => {
+      controller.abort()
+      finish({ httpStatus: 0, text: '', json: null, timedOut: true })
+    }
+    const timer = window.setTimeout(() => {
+      controller.abort()
+      finish({ httpStatus: 0, text: '', json: null, timedOut: true })
+    }, KB_DRIFT_PEEK_TIMEOUT_MS)
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
+
+    fetch(`${base}${KB_BASE}/sync/drift${buildQuery({ spaceId, sampleLimit })}`, {
+      headers,
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const text = await res.text()
+        let json: MoliResult<KbOpsDriftSpaceSample> | null = null
+        try {
+          json = JSON.parse(text) as MoliResult<KbOpsDriftSpaceSample>
+        } catch {
+          json = null
+        }
+        finish({ httpStatus: res.status, text, json, timedOut: false })
+      })
+      .catch((e) => {
+        if (settled) return
+        const aborted = controller.signal.aborted
+          || (e instanceof DOMException && e.name === 'AbortError')
+        if (aborted) {
+          finish({ httpStatus: 0, text: '', json: null, timedOut: true })
+          return
+        }
+        finish({
+          httpStatus: 0,
+          text: e instanceof Error ? e.message : String(e),
+          json: null,
+          timedOut: false,
+        })
+      })
+  })
 }
 
 export async function triggerKbSyncApi(params?: {
@@ -1306,13 +1391,14 @@ export * from './knowledge/kbResearch'
 
 let mockPlatformLlmConfig: KbPlatformLlmConfig = {
   enabled: false,
+  callLogEnabled: false,
   provider: 'glm',
   baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
   apiKeyConfigured: false,
-  model: 'glm-4-flash',
+  model: 'GLM-5.3-Flash',
   temperature: 0.3,
   timeoutSeconds: 90,
-  extraModels: ['glm-4-flash', 'glm-4-air'],
+  extraModels: ['deepseek-chat'],
   available: false,
   source: 'yaml_fallback',
   persistedInDatabase: false,

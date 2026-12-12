@@ -206,6 +206,8 @@ export type KbLlmConfig = {
   apiKeyConfigured: boolean
   provider?: string
   model?: string
+  /** 来自 dashboard / platform 配置；ask/llm-config 不含此字段 */
+  callLogEnabled?: boolean
 }
 
 /** GET /kb/platform/llm-config — 平台 LLM 管理视图 */

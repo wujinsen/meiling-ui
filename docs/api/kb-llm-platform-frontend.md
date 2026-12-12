@@ -171,10 +171,10 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
     "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
     "apiKeyConfigured": true,
     "apiKeyMask": "****tdLzM0",
-    "model": "glm-4-flash",
+    "model": "GLM-5.3-Flash",
     "temperature": 0.3,
     "timeoutSeconds": 90,
-    "extraModels": ["glm-4-flash", "glm-4-air"],
+    "extraModels": ["deepseek-chat"],
     "available": true,
     "source": "database",
     "persistedInDatabase": true,
@@ -201,10 +201,10 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "provider": "glm",
   "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
   "apiKey": "your-api-key-here",
-  "model": "glm-4-flash",
+  "model": "GLM-5.3-Flash",
   "temperature": 0.3,
   "timeoutSeconds": 90,
-  "extraModels": ["glm-4-flash", "glm-4-air"]
+  "extraModels": ["deepseek-chat"]
 }
 ```
 
@@ -216,7 +216,7 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "provider": "glm",
   "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
   "apiKey": "",
-  "model": "glm-4-air",
+  "model": "deepseek-chat",
   "temperature": 0.3,
   "timeoutSeconds": 90
 }
@@ -231,7 +231,7 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
   "apiKey": "",
   "clearApiKey": true,
-  "model": "glm-4-flash"
+  "model": "GLM-5.3-Flash"
 }
 ```
 
@@ -246,7 +246,7 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "provider": "glm",
   "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
   "apiKey": "sk-test-only-if-new-key",
-  "model": "glm-4-flash"
+  "model": "GLM-5.3-Flash"
 }
 ```
 
@@ -258,7 +258,7 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "data": {
     "success": true,
     "latencyMs": 842,
-    "model": "glm-4-flash",
+    "model": "GLM-5.3-Flash",
     "replyPreview": "pong",
     "error": null
   }
@@ -273,7 +273,7 @@ KB_PLATFORM_LLM: 'kb:platform:llm',
   "data": {
     "success": false,
     "latencyMs": 1203,
-    "model": "glm-4-flash",
+    "model": "GLM-5.3-Flash",
     "replyPreview": null,
     "error": "401 Unauthorized"
   }
@@ -311,7 +311,7 @@ KbPlatformLlmSettingsView
 |----------|---------|------------|
 | `deepseek` | `https://api.deepseek.com/v1` | `deepseek-chat` |
 | `qwen` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
-| `glm` | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
+| `glm` | `https://open.bigmodel.cn/api/paas/v4` | `GLM-5.3-Flash` |
 | `custom` | 不自动改 | 用户自填 |
 
 参考现有系统页：`DictManageView.vue`（表单 + 保存 + toast）、`guardAction` 权限。

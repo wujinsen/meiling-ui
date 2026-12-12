@@ -20,7 +20,7 @@ const LLM_PROVIDER = process.env.KB_E2E_PROVIDER ?? 'glm'
 const SKIP_LLM_CFG = process.env.KB_E2E_SKIP_LLM_CONFIGURE === '1'
 
 const PROVIDER_PRESETS = {
-  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'GLM-5.3-Flash' },
   deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
 }
 

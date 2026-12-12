@@ -21,6 +21,7 @@ import type {
 } from '@/types/knowledge'
 import {
   coerceKbLlmEnabled,
+  notifyKbPlatformLlmUpdated,
   resolveKbLlmRuntimeAvailable,
 } from '@/utils/kbPlatformLlm'
 import { AlertTriangle, Cpu, KeyRound, Loader2, PlugZap, RefreshCw, Save, Trash2, X } from 'lucide-vue-next'
@@ -32,7 +33,7 @@ type LlmProvider = 'deepseek' | 'qwen' | 'glm' | 'custom'
 const PROVIDER_PRESETS: Record<Exclude<LlmProvider, 'custom'>, { baseUrl: string; model: string }> = {
   deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
   qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'GLM-5.3-Flash' },
 }
 
 const PROVIDER_OPTIONS: LlmProvider[] = ['deepseek', 'qwen', 'glm', 'custom']
@@ -296,6 +297,7 @@ async function persistConfig(options?: {
       throw new Error(msg)
     }
     applyConfig(res.data)
+    notifyKbPlatformLlmUpdated()
     showToast('success', options?.successToast ?? t('system.kbLlm.saveOk'))
     return true
   } catch (e) {
@@ -517,7 +519,12 @@ onMounted(loadConfig)
             <FormField :label="t('system.kbLlm.field.provider')" horizontal>
               <AppSelect v-model="form.provider" :options="providerOptions" />
             </FormField>
-            <FormField :label="t('system.kbLlm.field.model')" horizontal required>
+            <FormField
+              :label="t('system.kbLlm.field.model')"
+              :hint="t('system.kbLlm.field.modelHint')"
+              horizontal
+              required
+            >
               <input v-model="form.model" type="text" class="field-input" list="kb-llm-model-list" />
               <datalist id="kb-llm-model-list">
                 <option v-for="m in modelOptions" :key="m" :value="m" />

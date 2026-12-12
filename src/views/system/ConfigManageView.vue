@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listConfigApi, resetConfigApi, updateConfigApi } from '@/api/config'
+import { listConfigApi, resetConfigApi, updateConfigApi, testAlertEmailApi } from '@/api/config'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import { confirm } from '@/composables/useConfirm'
 import { guardAction } from '@/composables/useActionPermissions'
@@ -9,13 +9,14 @@ import { showToast } from '@/composables/useToast'
 import { PERM } from '@/constants/permissions'
 import { API_SUCCESS_CODE } from '@/types/api'
 import type { ConfigGroupCode, ConfigItem, ConfigSource } from '@/types/config'
-import { RefreshCw } from 'lucide-vue-next'
+import { Mail, RefreshCw } from 'lucide-vue-next'
 
 const { t } = useI18n()
 
 const loading = ref(false)
 const savingKey = ref<string | null>(null)
 const resettingKey = ref<string | null>(null)
+const testingMail = ref(false)
 const items = ref<ConfigItem[]>([])
 const draftValues = reactive<Record<string, string>>({})
 
@@ -151,6 +152,22 @@ async function onBooleanChange(item: ConfigItem, next: boolean) {
   if (!ok) draftValues[key] = prev
 }
 
+async function sendTestMail() {
+  if (!guardAction(PERM.CONFIG_EDIT)) return
+  testingMail.value = true
+  try {
+    const result = await testAlertEmailApi()
+    if (result.code !== API_SUCCESS_CODE) {
+      throw new Error(result.msg || t('system.config.testMailFailed'))
+    }
+    showToast('success', t('system.config.testMailOk'))
+  } catch (e) {
+    showToast('error', e instanceof Error ? e.message : t('system.config.testMailFailed'))
+  } finally {
+    testingMail.value = false
+  }
+}
+
 watch(groupFilter, () => {
   /* client-side filter only */
 })
@@ -178,10 +195,16 @@ onMounted(loadItems)
             {{ groupLabel(group) }}
           </button>
         </div>
-        <button type="button" class="btn-ghost shrink-0" @click="loadItems">
-          <RefreshCw class="h-4 w-4" /> {{ t('system.config.refresh') }}
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-ghost shrink-0" :disabled="testingMail" @click="sendTestMail">
+            <Mail class="h-4 w-4" /> {{ testingMail ? t('system.config.testingMail') : t('system.config.testMail') }}
+          </button>
+          <button type="button" class="btn-ghost shrink-0" @click="loadItems">
+            <RefreshCw class="h-4 w-4" /> {{ t('system.config.refresh') }}
+          </button>
+        </div>
       </div>
+      <p class="mb-4 text-xs text-gray-500 dark:text-gray-400">{{ t('system.config.testMailHint') }}</p>
 
       <div v-if="loading" class="py-16 text-center text-gray-400">{{ t('system.config.loading') }}</div>
       <div v-else-if="!filteredItems.length" class="py-16 text-center text-gray-400">{{ t('system.config.empty') }}</div>
@@ -203,7 +226,7 @@ onMounted(loadItems)
                     <span :class="['badge', sourceBadgeClass(item.source)]">{{ sourceLabel(item.source) }}</span>
                   </div>
                   <p class="mt-1 font-mono text-xs text-gray-500 dark:text-gray-400">{{ item.configKey }}</p>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p v-if="item.valueType !== 'SECRET'" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     {{ t('system.config.defaultValue') }}: {{ item.defaultValue ?? '-' }}
                   </p>
                 </div>
@@ -222,6 +245,15 @@ onMounted(loadItems)
                     v-model="draftValues[item.configKey]"
                     type="number"
                     class="field-input"
+                    :disabled="savingKey === item.configKey"
+                  />
+                  <input
+                    v-else-if="item.valueType === 'SECRET'"
+                    v-model="draftValues[item.configKey]"
+                    type="password"
+                    autocomplete="new-password"
+                    class="field-input"
+                    :placeholder="t('system.config.secretPlaceholder')"
                     :disabled="savingKey === item.configKey"
                   />
                   <input

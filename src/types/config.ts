@@ -1,4 +1,4 @@
-export type ConfigValueType = 'BOOLEAN' | 'INT' | 'STRING'
+export type ConfigValueType = 'BOOLEAN' | 'INT' | 'STRING' | 'SECRET'
 
 export type ConfigSource = 'DB_OVERRIDE' | 'ENVIRONMENT' | 'DEFAULT'
 

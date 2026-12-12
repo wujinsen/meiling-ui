@@ -400,7 +400,7 @@ export function wikiGovernMergeHintApi(data: { spaceId: number; issues: KbWikiLi
 | Lint：issues 按 kind 分组可勾选 | ✅ | `GovernLintPanel` |
 | Lint 后默认勾选 script+AI，不含 `dup_slug` / info | ✅ | `buildDefaultSelectedKeys` |
 | **脚本修复** metadata | ✅ | `npm run kb:e2e:script-fix`：`PUT` 植入三 kind → `fixedPages=1` → relint 0（2026-07-11，`KB_BASE=8090`） |
-| **AI 修复** 断链等 | ✅ | `scripts/kb-e2e-extended.mjs`：`ai-batch-fix` 写盘 `fixed=1`（GLM `glm-4-flash` + DB Key） |
+| **AI 修复** 断链等 | ✅ | `scripts/kb-e2e-extended.mjs`：`ai-batch-fix` 写盘 `fixed=1`（GLM `GLM-5.3-Flash` + DB Key） |
 | **一键修复** `issuesBefore` → `issuesAfter` | ✅ | `moli-ops-manual`：1→218；含 `relint` 嵌套结果 |
 | `syncAfter=true` 后 DB 与文件一致 | ✅ | `auto-fix` 返回 `sync.success=true`；`POST /kb/sync/trigger` 亦通 |
 | `llmAvailable=false` 时 AI disabled，脚本可用 | ✅ | 见 **§13.1 REG-llm-off** |
